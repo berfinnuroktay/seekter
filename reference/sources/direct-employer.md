@@ -44,6 +44,12 @@ The script waits a second between boards, filters titles with the profile's `tit
 
 **A company's own career-site domain can hide its system.** Measured 22 Oct 2026: a bank posted on a job board that wanted an account, and its own careers page at `jobs.<company>.<tld>` turned out to be Teamtailor (`/jobs.rss` answered), with no account needed to apply. Try `<host>/jobs.rss` and the Recruitee and Personio feeds before calling a company's careers site unknown.
 
+## Growing the watchlist from a public remote-company directory
+
+When the catalog is exhausted and the field is narrow, a public directory of remote companies gives volume cheaply. Measured 11 Dec 2026 on `github.com/remoteintech/remote-jobs` (one markdown file per company in `src/companies/`, frontmatter `region`: worldwide / americas / europe / americas-europe / asia-pacific / other, `remote_policy`, `careers_url`): 878 companies, 336 left after `region` in worldwide/europe/americas-europe and `remote_policy` fully-remote/remote-first, **78 with a board a provider reads** (37 Greenhouse, 30 Ashby, 8 Lever, 2 Recruitee, 1 SmartRecruiters). The board was found from the ATS URL in `careers_url`, then in the careers page's HTML, then by probing the slug on Greenhouse, Ashby and Lever; every hit was verified with one API call before it went into `employers`. The directory is old in places: 11 of the 78 boards were empty, and its `region` is the company's own claim, so the posting's location line still decides (§2.5 of `/seekter-run`). First sweep: 820 new title matches, of which the mobile ones were mostly US-only or North-America-only roles; expect volume, not a jump in fit.
+
+- **A mass-posting board can sit behind a real company name.** A slug matched by probing (`ashby:doit`) returned 1,021 postings, about 80 of them one "Mobile Engineer / iOS Developer - AI Finance Agent" text repeated across countries, the same pattern freehire shows under another name. Remove such a row from `employers` instead of filtering it every run.
+
 ## Checking one company by hand
 
 - **Greenhouse public board API** (any tenant, no auth): `https://boards-api.greenhouse.io/v1/boards/<tenant>/jobs`. Add `?questions=true` to a single job (`/jobs/<id>?questions=true`) to read the form's questions before opening it. Filter the list as below; the job URL is `job-boards.greenhouse.io/<tenant>/jobs/<id>`.
