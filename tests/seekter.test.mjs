@@ -819,6 +819,31 @@ describe("freehire sweep", () => {
     assert.equal(again.urls.filter((u) => u.includes("/go/")).length, before);
   });
 
+  test("postings from an earlier day stay in the file, marked, and are counted instead of printed", () => {
+    // The point is fewer printed lines a run reads again, never fewer candidates.
+    const posted = new Date().toISOString();
+    const rec = (slug, title) => ({ slug, title, company: "Acme", url: `https://jobs.lever.co/acme/${slug}`, posted_at: posted });
+    http = fakeHttp(tmp, [["/jobs/search", JSON.stringify({ data: [rec("old", "Product Designer"), rec("new", "Senior Product Designer")] })]], '{"data": []}');
+    fs.mkdirSync(path.join(tmp, "runs"), { recursive: true });
+    fs.writeFileSync(path.join(tmp, "runs", "seen-freehire.json"), JSON.stringify({ old: { first: "2000-01-01", last: TODAY } }));
+    const { rc, err, out } = sweep({ regions: ["eu"] });
+    assert.equal(rc, 0, err);
+    assert.match(out, /→ 2 candidates/);
+    assert.match(out, /Senior Product Designer/);
+    assert.doesNotMatch(out, /\| Product Designer \|/);
+    assert.match(out, /1 seen in earlier runs not printed; all 2 are in runs\/.*freehire\.json, --all prints them/);
+    const found = JSON.parse(fs.readFileSync(path.join(tmp, "runs", TODAY, "freehire.json"), "utf8"));
+    assert.deepEqual(found.map((o) => [o.slug, o.seen_before, o.first_seen]).sort(),
+      [["new", false, TODAY], ["old", true, "2000-01-01"]]);
+    // A second sweep the same day prints the same rows: today's first sighting is not "earlier".
+    const again = sweep({ regions: ["eu"] });
+    assert.match(again.out, /Senior Product Designer/);
+    assert.match(again.out, /1 seen in earlier runs/);
+    const all = runIn(tmp, "freehire_sweep.mjs", ["--all"], { env: http.env });
+    assert.match(all.out, /\| Product Designer \|/);
+    assert.doesNotMatch(all.out, /seen in earlier runs/);
+  });
+
   test("neither regions nor a home country stops the sweep", () => {
     const { rc, err, urls } = sweep({ regions: [], home_country: "" });
     assert.notEqual(rc, 0);
@@ -886,6 +911,38 @@ describe("employer sweep", () => {
     r = run({});
     assert.match(r.out, /Senior Product Designer/);
     assert.match(r.out, /Growth/);
+  });
+
+  test("one role listed under several links prints once, and every link stays in the file", () => {
+    // Measured 14 Dec 2026: Tether's Recruitee board lists one role 5-11 times, one link per country.
+    const same = { jobs: [1, 2, 3].map((id) => ({ id, title: "Product Designer", location: { name: "Remote" } }))
+      .concat([{ id: 4, title: "Product Designer", location: { name: "Berlin" } }]) };
+    http = fakeHttp(tmp, [["boards-api.greenhouse.io/v1/boards/acme/", JSON.stringify(same)]], "{}");
+    const r = sweep([{ name: "Acme", ats: "greenhouse", slug: "acme" }]);
+    assert.equal(r.rc, 0, r.err);
+    assert.match(r.out, /→ 4 candidates/);
+    assert.match(r.out, /^ 0 \| Acme \| Product Designer \| Remote \| \S+\/1  \(\+2 same role, other links: 1,2\)$/m);
+    assert.match(r.out, /^ 3 \| Acme \| Product Designer \| Berlin/m);
+    const file = JSON.parse(fs.readFileSync(path.join(tmp, "runs", TODAY, "employers.json"), "utf8"));
+    assert.equal(file.length, 4);
+    assert.equal(runIn(tmp, "employer_sweep.mjs", ["--all"], { env: http.env }).out.match(/Product Designer/g).length, 4);
+  });
+
+  test("a posting from an earlier day is counted, not printed, and stays in the file", () => {
+    fs.mkdirSync(path.join(tmp, "runs"), { recursive: true });
+    fs.writeFileSync(path.join(tmp, "runs", "seen-employers.json"),
+      JSON.stringify({ "https://job-boards.greenhouse.io/acme/jobs/1": { first: "2000-01-01", last: "2000-01-01" } }));
+    const r = sweep([{ name: "Acme", ats: "greenhouse", slug: "acme" }]);
+    assert.equal(r.rc, 0, r.err);
+    assert.match(r.out, /→ 2 candidates/);
+    assert.doesNotMatch(r.out, /Senior Product Designer/);
+    assert.match(r.out, /Growth/);
+    assert.match(r.out, /1 seen in earlier runs not printed/);
+    const file = JSON.parse(fs.readFileSync(path.join(tmp, "runs", TODAY, "employers.json"), "utf8"));
+    assert.deepEqual(file.map((o) => [o.title, o.seen_before]), [["Senior Product Designer", true], ["Product Designer, Growth", false]]);
+    const rec = JSON.parse(fs.readFileSync(path.join(tmp, "runs", "seen-employers.json"), "utf8"));
+    assert.deepEqual(rec["https://job-boards.greenhouse.io/acme/jobs/1"], { first: "2000-01-01", last: TODAY });
+    assert.equal(rec["https://job-boards.greenhouse.io/acme/jobs/4"].first, TODAY);
   });
 
   test("a wrong slug is reported, not guessed", () => {

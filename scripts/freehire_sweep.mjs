@@ -8,7 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { ROOT, TODAY, settings, SettingsError, allApps, jobKey, die, runMain, parseArgs } from "./seekter.mjs";
-import { getJson, pool, pyRegex, pyDumps, pyStr, htmlUnescape, redirectTarget, printRows, focusRegex } from "./_shared.mjs";
+import { getJson, pool, pyRegex, pyDumps, pyStr, htmlUnescape, redirectTarget, printRows, focusRegex, markSeen } from "./_shared.mjs";
 
 const OUT = path.join(ROOT, "runs", TODAY);
 const ELIG = /[^.\n]*(based in|authori[sz]ed to work|eligible to work|residen|time ?zone|GMT|CET|UTC|countr|relocat|sponsor|visa|hybrid|office|remote|years)[^.\n]*/gi;
@@ -113,6 +113,7 @@ async function sweep() {
       domains: e.domains ?? null, reality: (j.reality || {}).class ?? null });
   }
   out.sort((a, b) => a.age - b.age);
+  markSeen(out, "freehire", (o) => o.slug || o.url);
   fs.mkdirSync(OUT, { recursive: true });
   fs.writeFileSync(path.join(OUT, "freehire.json"), JSON.stringify(out, null, 1), "utf8");
   console.log(pyDumps(stats), `→ ${out.length} candidates  (runs/${TODAY}/freehire.json)`);
