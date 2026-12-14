@@ -31,6 +31,23 @@ export async function getText(url, timeoutSec = 40, post = null) {
   return (await fetchResult(url, timeoutSec, post)).body;
 }
 
+// Where a redirect points, without following it: one request to `url`, none to the target.
+// Returns "" when the answer is not a redirect. The fake network answers {status, location}.
+export async function redirectTarget(url, timeoutSec = 20) {
+  if (process.env.SEEKTER_HTTP) {
+    mock ??= (await import(pathToFileURL(process.env.SEEKTER_HTTP).href)).default;
+    const r = await mock(url, null);
+    return r !== null && typeof r === "object" && r.location ? String(r.location) : "";
+  }
+  try {
+    const res = await fetch(url, { headers: { "User-Agent": UA }, redirect: "manual", signal: AbortSignal.timeout(timeoutSec * 1000) });
+    const loc = res.status >= 300 && res.status < 400 ? res.headers.get("location") || "" : "";
+    return loc ? new URL(loc, url).href : "";
+  } catch {
+    return "";
+  }
+}
+
 export async function getJson(url, timeoutSec, fallback, post = null) {
   try { return JSON.parse(await getText(url, timeoutSec, post)); } catch { return fallback; }
 }

@@ -789,6 +789,32 @@ describe("freehire sweep", () => {
     assert.ok(!urls.some((u) => u.includes("regions=")), urls.join("\n"));
   });
 
+  test("an empty url is resolved through apply_url, cached, and deduped on the employer's link", () => {
+    // Measured 14 Dec 2026: search records carry url "" and only freehire's /go/ redirect,
+    // so the tracker check saw nothing and every posting passed as new.
+    const posted = new Date().toISOString();
+    const rec = (slug) => ({ slug, title: "Product Designer", company: "Acme", url: "", posted_at: posted,
+      apply_url: `https://freehire.me/api/v1/go/${slug}?src=web` });
+    http = fakeHttp(tmp, [
+      ["/jobs/search", JSON.stringify({ data: [rec("old-one"), rec("new-one")] })],
+      ["/go/old-one", { status: 302, location: "https://jobs.lever.co/acme/1111?utm_source=freehire.me" }],
+      ["/go/new-one", { status: 302, location: "https://jobs.lever.co/acme/2222?utm_source=freehire.me" }],
+    ], '{"data": []}');
+    const add = runIn(tmp, "seekter.mjs", ["add", "--company", "Acme", "--role", "Product Designer", "--status", "applied",
+      "--url", "https://jobs.lever.co/acme/1111"]);
+    assert.equal(add.rc, 0, add.err);
+    const { rc, err, out, urls } = sweep({ regions: ["eu"] });
+    assert.equal(rc, 0, err);
+    assert.match(out, /"tracked": 1/);
+    const found = JSON.parse(fs.readFileSync(path.join(tmp, "runs", TODAY, "freehire.json"), "utf8"));
+    assert.deepEqual(found.map((o) => o.url), ["https://jobs.lever.co/acme/2222"]);
+    // A second sweep reads the cache instead of asking freehire again.
+    const before = urls.filter((u) => u.includes("/go/")).length;
+    assert.equal(before, 2);
+    const again = sweep({ regions: ["eu"] });
+    assert.equal(again.urls.filter((u) => u.includes("/go/")).length, before);
+  });
+
   test("neither regions nor a home country stops the sweep", () => {
     const { rc, err, urls } = sweep({ regions: [], home_country: "" });
     assert.notEqual(rc, 0);
