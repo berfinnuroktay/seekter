@@ -13,7 +13,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { ROOT, TODAY, settings, SettingsError, allApps, jobKey, die, runMain, parseArgs } from "./seekter.mjs";
-import { getJson, getText, sleep, pyRegex, htmlUnescape, printRows, focusRegex } from "./_shared.mjs";
+import { getJson, getText, sleep, pyRegex, htmlUnescape, printRows, focusRegex, markSeen } from "./_shared.mjs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const OUT = path.join(ROOT, "runs", TODAY);
@@ -73,10 +73,11 @@ async function employers() {
     }
     if (i < watch.length - 1) await sleep(GAP);
   }
+  markSeen(out, "employers", (o) => o.url);
   writeOut("employers.json", out);
   console.log(`${watch.length} boards, ${seen} postings → ${out.length} candidates  (runs/${TODAY}/employers.json)`);
   printRows(out, (o, i) => `${String(i).padStart(2)} | ${o.company} | ${o.title} | ${[...o.location].slice(0, 60).join("")} | ${o.url}`,
-    { all: ALL, focus: focusRegex(CFG), file: `runs/${TODAY}/employers.json` });
+    { all: ALL, focus: focusRegex(CFG), file: `runs/${TODAY}/employers.json`, same: (o) => `${o.company}|${o.title}|${o.location}` });
   for (const p of problems) console.log("problem:", p);
 }
 
@@ -100,6 +101,7 @@ async function hn() {
     out.push({ id: c.id, header: head, remote: /\bremote\b/i.test(text), links: links.slice(0, 3),
       url: `https://news.ycombinator.com/item?id=${c.id}` });
   }
+  markSeen(out, "hn", (o) => String(o.id));
   writeOut("hn.json", out);
   console.log(`${story.title}: ${posts.length} posts → ${out.length} mention the candidate's titles  (runs/${TODAY}/hn.json)`);
   printRows(out, (o, i) => `${String(i).padStart(2)} | ${o.remote ? "R" : "-"} | ${[...o.header].slice(0, 150).join("")} | ${o.url}`,

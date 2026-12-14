@@ -794,15 +794,42 @@ function defaulted(defs, mine, prefix = "") {
   return out;
 }
 
+// What a run reads at its start, without the watchlist: one line per setting, and the
+// `employers` list as a count by system plus the rows a sweep could not use. The sweeps read
+// the whole file themselves. Measured 14 Dec 2026: one candidate's settings.json was 18.7k
+// characters, half of it a 170-row watchlist the run itself never reads row by row.
+function settingsBrief(cfg) {
+  const { employers = [], ...rest } = cfg;
+  for (const [k, v] of Object.entries(rest)) console.log(`${k}: ${JSON.stringify(v)}`);
+  const list = Array.isArray(employers) ? employers : [];
+  const byAts = {}, seen = new Set(), problems = [];
+  const providers = path.join(HERE, "providers");
+  list.forEach((e, i) => {
+    const where = `employers[${i}]${isObj(e) && e.name ? ` (${e.name})` : ""}`;
+    if (!isObj(e) || !e.name || !e.ats || !e.slug) { problems.push(`${where} needs name, ats and slug`); return; }
+    byAts[e.ats] = (byAts[e.ats] || 0) + 1;
+    if (!/^[a-z0-9-]+$/.test(e.ats) || !fs.existsSync(path.join(providers, `${e.ats}.mjs`))) problems.push(`${where}: no reader for ats "${e.ats}" in scripts/providers/`);
+    const key = `${e.ats}:${e.slug}`;
+    if (seen.has(key)) problems.push(`${where}: ${key} is listed twice`);
+    seen.add(key);
+  });
+  if (!Array.isArray(employers)) problems.push("employers must be a list of {name, ats, slug} rows");
+  const counts = Object.entries(byAts).sort((x, y) => y[1] - x[1]).map(([k, n]) => `${k} ${n}`).join(", ");
+  console.log(`employers: ${list.length} rows${counts ? ` (${counts})` : ""}; the list itself is in profile/settings.json`);
+  for (const p of problems) console.log("employers problem: " + p);
+  return 0;
+}
+
 function cmdSettings(a) {
   let cfg;
   try { cfg = settings(true); } catch (e) {
     if (e instanceof SettingsError) die(`problem: profile/settings.json is not valid: ${e.message}`);
     throw e;
   }
+  const clean = (d) => Object.fromEntries(Object.entries(d).filter(([k]) => !k.startsWith("_"))
+    .map(([k, v]) => [k, isObj(v) ? clean(v) : v]));
+  if (a.brief) return settingsBrief(clean(cfg));
   if (!a.check) {
-    const clean = (d) => Object.fromEntries(Object.entries(d).filter(([k]) => !k.startsWith("_"))
-      .map(([k, v]) => [k, isObj(v) ? clean(v) : v]));
     console.log(JSON.stringify(clean(cfg), null, 1));
     return 0;
   }
@@ -1115,7 +1142,7 @@ const COMMANDS = {
   list: { fn: cmdList, options: { status: { default: null }, since: { default: null } } },
   index: { fn: (a) => cmdIndex(a) },
   normalize: { fn: cmdNormalize, options: { "dry-run": { flag: true } } },
-  settings: { fn: cmdSettings, options: { check: { flag: true } } },
+  settings: { fn: cmdSettings, options: { check: { flag: true }, brief: { flag: true } } },
   stats: { fn: cmdStats, options: { since: { default: null }, by: { default: null }, min: { default: null }, floor: { default: null } } },
   migrate: { fn: cmdMigrate, options: { "keep-old": { flag: true } } },
 };
