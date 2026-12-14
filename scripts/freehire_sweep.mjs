@@ -8,22 +8,46 @@
 import fs from "node:fs";
 import path from "node:path";
 import { ROOT, TODAY, settings, SettingsError, allApps, jobKey, die, runMain, parseArgs } from "./seekter.mjs";
-import { getJson, pool, pyRegex, pyDumps, pyStr, htmlUnescape, redirectTarget, printRows, focusRegex, markSeen } from "./_shared.mjs";
+import { fetchResult, sleep, pool, pyRegex, pyDumps, pyStr, htmlUnescape, redirectTarget, printRows, focusRegex, markSeen } from "./_shared.mjs";
 
 const OUT = path.join(ROOT, "runs", TODAY);
 const ELIG = /[^.\n]*(based in|authori[sz]ed to work|eligible to work|residen|time ?zone|GMT|CET|UTC|countr|relocat|sponsor|visa|hybrid|office|remote|years)[^.\n]*/gi;
 let CFG, FH, ALL = false;
 
-const curl = (url) => getJson(url, 40, {});
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+
+// freehire allows an anonymous client 300 requests a minute (x-ratelimit-reset: 60) and then
+// answers 429 {"code":"rate_limited","retry_after_seconds":N}. One sweep sends ~180 searches,
+// so a second sweep soon after runs into it. A 429 pauses every worker until freehire's own
+// time is up, then the same request is asked again; it is never read as "no postings".
+const TRIES = 5, MAX_WAIT = 120;
+let resumeAt = 0;
+async function api(url) {
+  for (let i = 0; i < TRIES; i++) {
+    if (resumeAt > Date.now()) await sleep(resumeAt - Date.now());
+    const { status, body } = await fetchResult(url, 40);
+    let d = null;
+    try { d = JSON.parse(body); } catch { /* not JSON: a failure, not an empty result */ }
+    if (status === 200 && isObj(d)) return d;
+    if (status === 429) {
+      const n = Number(isObj(d) ? d.retry_after_seconds : NaN);
+      resumeAt = Math.max(resumeAt, Date.now() + Math.min(Number.isFinite(n) && n >= 0 ? n : 10, MAX_WAIT) * 1000);
+    } else if (status === 404) {
+      return null;
+    } else {
+      await sleep(1000 * (i + 1)); // a dropped connection or a 5xx: a short pause, then again
+    }
+  }
+  return null;
+}
 
 async function search(kw) {
   const params = new URLSearchParams();
   for (const [k, v] of Object.entries(kw)) params.append(k, String(v));
   // default ordering = relevance. Never sort by date (floods off-topic titles).
   if (!("limit" in kw)) params.append("limit", "100");
-  const d = await curl("https://freehire.me/api/v1/jobs/search?" + params.toString());
-  return (isObj(d) && d.data) || [];
+  const d = await api("https://freehire.me/api/v1/jobs/search?" + params.toString());
+  return d && Array.isArray(d.data) ? d.data : null;
 }
 
 // Every search term is the candidate's, so an unfilled config stops the run instead of
@@ -68,7 +92,9 @@ async function sweep() {
   }
   if (FH.home_country) for (const q of FH.queries) jobs.push({ q, countries: FH.home_country });
   const rows = new Map();
+  let failed = 0;
   for (const res of await pool(jobs, 8, search)) {
+    if (!res) { failed++; continue; }
     for (const j of res) rows.set(j.public_slug || j.slug, j);
   }
   const keep = pyRegex(CFG.title_keep, "title_keep");
@@ -117,6 +143,10 @@ async function sweep() {
   fs.mkdirSync(OUT, { recursive: true });
   fs.writeFileSync(path.join(OUT, "freehire.json"), JSON.stringify(out, null, 1), "utf8");
   console.log(pyDumps(stats), `→ ${out.length} candidates  (runs/${TODAY}/freehire.json)`);
+  // A search that failed after its retries is postings nobody looked at: say so, so a run does
+  // not read a throttled sweep as a quiet market. Running the sweep again a minute later fills it.
+  if (failed) console.log(`problem: ${failed} of ${jobs.length} freehire searches failed (rate limit or network); ` +
+    "their postings are missing from this sweep. Run it again in a minute.");
   printRows(out, (o, i) => `${String(i).padStart(2)} | ${o.age}d | ${pyStr(o.company)} | ${o.title} | ${pyStr(o.location)} | ${[...o.url].slice(0, 80).join("")}`,
     { all: ALL, focus: focusRegex(CFG), file: `runs/${TODAY}/freehire.json` });
 }
@@ -126,7 +156,8 @@ async function detail(which) {
   const idx = which === "all" ? cand.map((_, i) => i) : which.split(",").map((x) => parseInt(x, 10));
   for (const i of idx) {
     const o = cand[i];
-    let j = await curl("https://freehire.me/api/v1/jobs/" + o.slug);
+    let j = await api("https://freehire.me/api/v1/jobs/" + o.slug);
+    if (!j) { console.log(`===== ${i} | ${pyStr(o.company)} | ${o.title}\nproblem: could not read freehire.me/jobs/${o.slug}`); continue; }
     j = isObj(j) && "data" in j ? j.data : j;
     const d = htmlUnescape((j.description || "").replace(/<[^>]+>/g, " "));
     console.log(`===== ${i} | ${pyStr(o.company)} | ${o.title} | ${pyStr(j.countries)} ${pyStr(j.regions)}\n${o.url}`);

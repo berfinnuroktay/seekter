@@ -770,14 +770,21 @@ describe("tracker", () => {
 // ------------------------------------------------------------------ the sweeps
 
 // A fake network (SEEKTER_HTTP): a module that logs each URL and answers from a table.
+// A route whose answer is a list answers each URL with the list in turn, the last one repeating.
 function fakeHttp(tmp, routes, fallback) {
   const log = path.join(tmp, "http.log");
   const mod = path.join(tmp, "fake_http.mjs");
   fs.writeFileSync(mod, `import fs from "node:fs";
 const routes = ${JSON.stringify(routes)};
+const asked = new Map();
 export default async function (url) {
   fs.appendFileSync(${JSON.stringify(log)}, url + "\\n");
-  for (const [needle, body] of routes) if (url.includes(needle)) return body;
+  for (const [needle, body] of routes) if (url.includes(needle)) {
+    if (!Array.isArray(body)) return body;
+    const n = asked.get(url) ?? 0;
+    asked.set(url, n + 1);
+    return body[Math.min(n, body.length - 1)];
+  }
   return ${JSON.stringify(fallback)};
 }
 `);
@@ -863,6 +870,32 @@ describe("freehire sweep", () => {
     const all = runIn(tmp, "freehire_sweep.mjs", ["--all"], { env: http.env });
     assert.match(all.out, /\| Product Designer \|/);
     assert.doesNotMatch(all.out, /seen in earlier runs/);
+  });
+
+  // Measured 14 Dec 2026: freehire answers 429 after 300 requests a minute, and the sweep read
+  // each one as an empty result, so a second sweep found 2,434 postings instead of 3,277.
+  const LIMITED = { status: 429, body: JSON.stringify({ code: "rate_limited", retry_after_seconds: 1, limit: 300, budget: "publicread" }) };
+
+  test("a 429 waits retry_after_seconds and asks the same search again", () => {
+    const posted = new Date().toISOString();
+    const data = JSON.stringify({ data: [{ slug: "one", title: "Product Designer", company: "Acme",
+      url: "https://jobs.lever.co/acme/1", posted_at: posted }] });
+    http = fakeHttp(tmp, [["/jobs/search", [LIMITED, data]]], '{"data": []}');
+    const started = Date.now();
+    const { rc, err, out, urls } = sweep({ regions: ["eu"] });
+    assert.equal(rc, 0, err);
+    assert.ok(Date.now() - started >= 1000, "waited retry_after_seconds");
+    assert.equal(urls.length, 2);
+    assert.equal(urls[0], urls[1]);
+    assert.match(out, /"raw": 1/);
+    assert.doesNotMatch(out, /problem:/);
+  });
+
+  test("a search that stays limited is a problem, not an empty market", () => {
+    http = fakeHttp(tmp, [["/jobs/search", [{ ...LIMITED, body: LIMITED.body.replace(/"retry_after_seconds":1/, '"retry_after_seconds":0') }]]], '{"data": []}');
+    const { rc, err, out } = sweep({ regions: ["eu"] });
+    assert.equal(rc, 0, err);
+    assert.match(out, /^problem: 1 of 1 freehire searches failed/m);
   });
 
   test("neither regions nor a home country stops the sweep", () => {
