@@ -812,6 +812,9 @@ function cmdSettings(a) {
   if (typeof days !== "number" || !Number.isInteger(days) || days < 0) problems.push("same_company_days must be a whole number of days");
   const exempt = cfg.same_company_exempt;
   if (exempt !== undefined && !(Array.isArray(exempt) && exempt.every((n) => typeof n === "string"))) problems.push("same_company_exempt must be a list of company names");
+  if (cfg.title_focus) {
+    try { new RegExp(cfg.title_focus, "i"); } catch (e) { problems.push(`title_focus is not a valid pattern: ${e.message}`); }
+  }
   const minFit = cfg.easy_apply_min_fit;
   if (minFit !== undefined && !(Number.isInteger(minFit) && minFit >= 1 && minFit <= 5)) problems.push("easy_apply_min_fit must be a whole number from 1 to 5");
   const prof = path.join(ROOT, "profile", "profile.md");

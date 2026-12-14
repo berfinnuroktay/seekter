@@ -3,16 +3,16 @@
 // drop closed / sensitive / wrong-language / stale / off-title / already-tracked postings,
 // and print the candidates. Node 20+, no packages.
 //
-//   node scripts/freehire_sweep.mjs              # sweep, write runs/<today>/freehire.json
+//   node scripts/freehire_sweep.mjs              # sweep, write runs/<today>/freehire.json (--all prints every row)
 //   node scripts/freehire_sweep.mjs --detail N   # grep eligibility lines for candidate N (or all)
 import fs from "node:fs";
 import path from "node:path";
 import { ROOT, TODAY, settings, SettingsError, allApps, jobKey, die, runMain, parseArgs } from "./seekter.mjs";
-import { getJson, pool, pyRegex, pyDumps, pyStr, htmlUnescape } from "./_shared.mjs";
+import { getJson, pool, pyRegex, pyDumps, pyStr, htmlUnescape, redirectTarget, printRows, focusRegex } from "./_shared.mjs";
 
 const OUT = path.join(ROOT, "runs", TODAY);
 const ELIG = /[^.\n]*(based in|authori[sz]ed to work|eligible to work|residen|time ?zone|GMT|CET|UTC|countr|relocat|sponsor|visa|hybrid|office|remote|years)[^.\n]*/gi;
-let CFG, FH;
+let CFG, FH, ALL = false;
 
 const curl = (url) => getJson(url, 40, {});
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -48,6 +48,16 @@ function ageDays(iso, now) {
   return Number.isNaN(t) ? 99 : Math.floor((now - t) / 86400000);
 }
 
+// slug -> resolved apply URL, kept in runs/ (git-ignored) so each posting is resolved once.
+const CACHE = path.join(ROOT, "runs", "freehire-urls.json");
+function readCache() {
+  try { const c = JSON.parse(fs.readFileSync(CACHE, "utf8")); return isObj(c) ? c : {}; } catch { return {}; }
+}
+function writeCache(c) {
+  fs.mkdirSync(path.dirname(CACHE), { recursive: true });
+  fs.writeFileSync(CACHE, JSON.stringify(c, null, 1), "utf8");
+}
+
 async function sweep() {
   require("queries", "categories", "title_keep");
   // A home-country-only candidate sweeps by `countries` alone; one of the two must be set.
@@ -68,7 +78,7 @@ async function sweep() {
   const window = parseInt(FH.window_days ?? 3, 10);
   const tracked = new Set(allApps().map((r) => r.job_key));
   const now = Date.now();
-  const out = [];
+  const kept = [];
   const stats = { raw: rows.size, closed: 0, sector: 0, language: 0, title: 0, stale: 0, tracked: 0 };
   for (const [s, j] of rows) {
     const e = j.enrichment || {};
@@ -79,8 +89,23 @@ async function sweep() {
     if (!keep.test(t) || drop.test(t)) { stats.title++; continue; }
     const age = ageDays(j.posted_at || j.created_at, now);
     if (age > window) { stats.stale++; continue; }
-    let url = (j.url || "").replace(/[?&]utm_[^&]*/g, "");
+    kept.push([s, j, t, e, age]);
+  }
+  // Since Dec 2026 search records carry an empty `url` and only `apply_url`, freehire's own
+  // redirect (/api/v1/go/<slug>). Read where it points, once per slug (cached across runs),
+  // so dedup and the run see the employer's posting instead of nothing.
+  const cache = readCache();
+  await pool(kept, 4, async ([s, j]) => {
+    if (j.url || !j.apply_url || cache[s]) return;
+    const target = await redirectTarget(j.apply_url);
+    if (target) cache[s] = target;
+  });
+  writeCache(cache);
+  const out = [];
+  for (const [s, j, t, e, age] of kept) {
+    let url = (j.url || cache[s] || "").replace(/[?&]utm_[^&]*/g, "");
     if (!url.includes("?")) url = url.replace("&", "?");
+    if (!url && s) url = `https://freehire.me/jobs/${s}`;
     if (tracked.has(jobKey(url))) { stats.tracked++; continue; }
     const co = j.company;
     out.push({ slug: s ?? null, title: t, company: (isObj(co) ? co.name : co) ?? null, location: j.location ?? null,
@@ -91,7 +116,8 @@ async function sweep() {
   fs.mkdirSync(OUT, { recursive: true });
   fs.writeFileSync(path.join(OUT, "freehire.json"), JSON.stringify(out, null, 1), "utf8");
   console.log(pyDumps(stats), `→ ${out.length} candidates  (runs/${TODAY}/freehire.json)`);
-  out.forEach((o, i) => console.log(`${String(i).padStart(2)} | ${o.age}d | ${pyStr(o.company)} | ${o.title} | ${pyStr(o.location)} | ${[...o.url].slice(0, 80).join("")}`));
+  printRows(out, (o, i) => `${String(i).padStart(2)} | ${o.age}d | ${pyStr(o.company)} | ${o.title} | ${pyStr(o.location)} | ${[...o.url].slice(0, 80).join("")}`,
+    { all: ALL, focus: focusRegex(CFG), file: `runs/${TODAY}/freehire.json` });
 }
 
 async function detail(which) {
@@ -113,8 +139,9 @@ async function detail(which) {
 }
 
 async function main() {
-  const a = parseArgs(process.argv.slice(2), { usage: "node scripts/freehire_sweep.mjs [--detail N]",
-    options: { detail: { default: null } } });
+  const a = parseArgs(process.argv.slice(2), { usage: "node scripts/freehire_sweep.mjs [--detail N] [--all]",
+    options: { detail: { default: null }, all: { flag: true } } });
+  ALL = a.all;
   try { CFG = settings(); } catch (e) {
     if (e instanceof SettingsError) die(`problem: profile/settings.json is not valid: ${e.message}`);
     throw e;

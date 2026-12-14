@@ -48,6 +48,7 @@ Then:
 | 3 | **Other boards** at the cadence in the profile | One file per board in `reference/sources/` |
 
 Rules:
+- **The sweeps print a short list; the file holds everything.** `freehire_sweep.mjs` and `employer_sweep.mjs` print their counts and only the rows matching `title_focus` (or the first 40 without it), each with its index in `runs/<date>/<sweep>.json`. Triage the rest from that file with a script, not by printing it: every printed line is read again on every later step of the run. `--all` prints every row when a human wants to look.
 - **Unquoted keywords always.** Quotes kill recall in searches and in the alerts the user sets up. Search wide, filter by title and description.
 - **Relevance order, never date order**, wherever a source offers both. Sorting a loose multi-word query by date lets the newest thing matching *any* word win: measured 23 Sept on one query, relevance returned 25 results of which 25 were on-discipline, date order 25 of which 1 was. Keep freshness with a time filter instead.
 - Exhaust the chain before saying "nothing found". Don't invent new sources to rescue a thin day; sometimes the market is empty.

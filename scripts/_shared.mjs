@@ -31,6 +31,23 @@ export async function getText(url, timeoutSec = 40, post = null) {
   return (await fetchResult(url, timeoutSec, post)).body;
 }
 
+// Where a redirect points, without following it: one request to `url`, none to the target.
+// Returns "" when the answer is not a redirect. The fake network answers {status, location}.
+export async function redirectTarget(url, timeoutSec = 20) {
+  if (process.env.SEEKTER_HTTP) {
+    mock ??= (await import(pathToFileURL(process.env.SEEKTER_HTTP).href)).default;
+    const r = await mock(url, null);
+    return r !== null && typeof r === "object" && r.location ? String(r.location) : "";
+  }
+  try {
+    const res = await fetch(url, { headers: { "User-Agent": UA }, redirect: "manual", signal: AbortSignal.timeout(timeoutSec * 1000) });
+    const loc = res.status >= 300 && res.status < 400 ? res.headers.get("location") || "" : "";
+    return loc ? new URL(loc, url).href : "";
+  } catch {
+    return "";
+  }
+}
+
 export async function getJson(url, timeoutSec, fallback, post = null) {
   try { return JSON.parse(await getText(url, timeoutSec, post)); } catch { return fallback; }
 }
@@ -47,6 +64,26 @@ export async function pool(items, n, fn) {
 }
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// What a sweep prints. Everything it found is already in its JSON file, and every printed line
+// is read by the agent again on each step of a run, so by default only the rows that match
+// `title_focus` (settings) are printed, or the first `cap` rows without one. Each row keeps its
+// index in the file, which is what `--detail N` takes. `all` prints every row, as before.
+// Measured 14 Dec 2026: one run's employer sweep printed 905 rows, most of them roles no one
+// would open, and the sweeps' output was about a quarter of the session's token use.
+export function printRows(rows, line, { all = false, focus = null, cap = 40, file = "" } = {}) {
+  let shown = rows.map((r, i) => [r, i]);
+  if (!all) shown = focus ? shown.filter(([r]) => focus.test(r.title ?? r.header ?? "")) : shown.slice(0, cap);
+  for (const [r, i] of shown) console.log(line(r, i));
+  const hidden = rows.length - shown.length;
+  if (hidden) {
+    const why = focus ? "outside title_focus" : `past the first ${cap}`;
+    console.log(`… ${hidden} more not printed (${why}); all ${rows.length} are in ${file}, --all prints them`);
+  }
+}
+
+// The optional `title_focus` setting as a pattern, or null when it is not set.
+export const focusRegex = (cfg) => (cfg.title_focus ? pyRegex(cfg.title_focus, "title_focus") : null);
 
 // The profile's title filters were written for Python's `re`. Translate the few spellings
 // JavaScript reads differently, and say which setting is broken rather than crash on it.

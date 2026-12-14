@@ -6,18 +6,19 @@
 //   node scripts/employer_sweep.mjs          # watchlist from `employers` in profile/settings.json
 //                                            # (one reader per system in scripts/providers/)
 //   node scripts/employer_sweep.mjs --hn     # this month's HN "Who is hiring?" thread
+//   add --all to print every row; by default only rows matching title_focus are printed
 //
 // Postings are filtered with the profile's title_keep / title_drop and deduped against the
 // tracker. What is left still needs its location line read before anything is filled.
 import fs from "node:fs";
 import path from "node:path";
 import { ROOT, TODAY, settings, SettingsError, allApps, jobKey, die, runMain, parseArgs } from "./seekter.mjs";
-import { getJson, getText, sleep, pyRegex, htmlUnescape } from "./_shared.mjs";
+import { getJson, getText, sleep, pyRegex, htmlUnescape, printRows, focusRegex } from "./_shared.mjs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const OUT = path.join(ROOT, "runs", TODAY);
 const GAP = 1000; // public APIs, but still one request after another (reference/sources/_core.md)
-let CFG;
+let CFG, ALL = false;
 
 const curl = (url) => getJson(url, 30, null);
 
@@ -74,7 +75,8 @@ async function employers() {
   }
   writeOut("employers.json", out);
   console.log(`${watch.length} boards, ${seen} postings → ${out.length} candidates  (runs/${TODAY}/employers.json)`);
-  out.forEach((o, i) => console.log(`${String(i).padStart(2)} | ${o.company} | ${o.title} | ${[...o.location].slice(0, 60).join("")} | ${o.url}`));
+  printRows(out, (o, i) => `${String(i).padStart(2)} | ${o.company} | ${o.title} | ${[...o.location].slice(0, 60).join("")} | ${o.url}`,
+    { all: ALL, focus: focusRegex(CFG), file: `runs/${TODAY}/employers.json` });
   for (const p of problems) console.log("problem:", p);
 }
 
@@ -100,11 +102,14 @@ async function hn() {
   }
   writeOut("hn.json", out);
   console.log(`${story.title}: ${posts.length} posts → ${out.length} mention the candidate's titles  (runs/${TODAY}/hn.json)`);
-  out.forEach((o, i) => console.log(`${String(i).padStart(2)} | ${o.remote ? "R" : "-"} | ${[...o.header].slice(0, 150).join("")} | ${o.url}`));
+  printRows(out, (o, i) => `${String(i).padStart(2)} | ${o.remote ? "R" : "-"} | ${[...o.header].slice(0, 150).join("")} | ${o.url}`,
+    { all: ALL, focus: focusRegex(CFG), file: `runs/${TODAY}/hn.json` });
 }
 
 async function main() {
-  const a = parseArgs(process.argv.slice(2), { usage: "node scripts/employer_sweep.mjs [--hn]", options: { hn: { flag: true } } });
+  const a = parseArgs(process.argv.slice(2), { usage: "node scripts/employer_sweep.mjs [--hn] [--all]",
+    options: { hn: { flag: true }, all: { flag: true } } });
+  ALL = a.all;
   try { CFG = settings(); } catch (e) {
     if (e instanceof SettingsError) die(`problem: profile/settings.json is not valid: ${e.message}`);
     throw e;
