@@ -898,6 +898,36 @@ describe("freehire sweep", () => {
     assert.match(out, /^problem: 1 of 1 freehire searches failed/m);
   });
 
+  // The /go/ lookups count toward the same limit. A 429 there left the row on its freehire link,
+  // so the tracker check could not match a posting already applied to under the employer's link.
+  const goRecord = () => JSON.stringify({ data: [{ slug: "one", title: "Product Designer", company: "Acme", url: "",
+    posted_at: new Date().toISOString(), apply_url: "https://freehire.me/api/v1/go/one?src=web" }] });
+
+  test("a 429 on an apply link waits and asks the same link again", () => {
+    http = fakeHttp(tmp, [["/jobs/search", goRecord()],
+      ["/go/one", [LIMITED, { status: 302, location: "https://jobs.lever.co/acme/1111" }]]], '{"data": []}');
+    const add = runIn(tmp, "seekter.mjs", ["add", "--company", "Acme", "--role", "Product Designer", "--status", "applied",
+      "--url", "https://jobs.lever.co/acme/1111"]);
+    assert.equal(add.rc, 0, add.err);
+    const { rc, err, out, urls } = sweep({ regions: ["eu"] });
+    assert.equal(rc, 0, err);
+    assert.equal(urls.filter((u) => u.includes("/go/one")).length, 2);
+    assert.match(out, /"tracked": 1/);
+    assert.doesNotMatch(out, /problem:/);
+  });
+
+  test("an apply link that stays limited is kept on its freehire link and named as a problem", () => {
+    const stuck = { ...LIMITED, body: LIMITED.body.replace(/"retry_after_seconds":1/, '"retry_after_seconds":0') };
+    http = fakeHttp(tmp, [["/jobs/search", goRecord()], ["/go/one", [stuck]]], '{"data": []}');
+    const { rc, err, out } = sweep({ regions: ["eu"] });
+    assert.equal(rc, 0, err);
+    const found = JSON.parse(fs.readFileSync(path.join(tmp, "runs", TODAY, "freehire.json"), "utf8"));
+    assert.deepEqual(found.map((o) => o.url), ["https://freehire.me/jobs/one"]);
+    assert.match(out, /^problem: 1 freehire apply link could not be read/m);
+    assert.ok(!fs.existsSync(path.join(tmp, "runs", "freehire-urls.json")) ||
+      !("one" in JSON.parse(fs.readFileSync(path.join(tmp, "runs", "freehire-urls.json"), "utf8"))));
+  });
+
   test("neither regions nor a home country stops the sweep", () => {
     const { rc, err, urls } = sweep({ regions: [], home_country: "" });
     assert.notEqual(rc, 0);
