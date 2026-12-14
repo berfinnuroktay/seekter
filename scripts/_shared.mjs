@@ -36,17 +36,25 @@ export async function getText(url, timeoutSec = 40, post = null) {
 // Where a redirect points, without following it: one request to `url`, none to the target.
 // Returns "" when the answer is not a redirect. The fake network answers {status, location}.
 export async function redirectTarget(url, timeoutSec = 20) {
+  return (await redirectResult(url, timeoutSec)).location;
+}
+
+// The same request with its status and body, so a caller can tell a 429 from "no redirect".
+// `location` is "" when the answer is not a redirect; status 0 is a dead connection.
+export async function redirectResult(url, timeoutSec = 20) {
   if (process.env.SEEKTER_HTTP) {
     mock ??= (await import(pathToFileURL(process.env.SEEKTER_HTTP).href)).default;
     const r = await mock(url, null);
-    return r !== null && typeof r === "object" && r.location ? String(r.location) : "";
+    if (r === null || typeof r !== "object") return { status: 200, location: "", body: String(r ?? "") };
+    const location = r.location ? String(r.location) : "";
+    return { status: r.status ?? (location ? 302 : 200), location, body: String(r.body ?? "") };
   }
   try {
     const res = await fetch(url, { headers: { "User-Agent": UA }, redirect: "manual", signal: AbortSignal.timeout(timeoutSec * 1000) });
     const loc = res.status >= 300 && res.status < 400 ? res.headers.get("location") || "" : "";
-    return loc ? new URL(loc, url).href : "";
+    return { status: res.status, location: loc ? new URL(loc, url).href : "", body: loc ? "" : await res.text() };
   } catch {
-    return "";
+    return { status: 0, location: "", body: "" };
   }
 }
 

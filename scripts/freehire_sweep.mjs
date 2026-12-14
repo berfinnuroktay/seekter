@@ -8,7 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { ROOT, TODAY, settings, SettingsError, allApps, jobKey, die, runMain, parseArgs } from "./seekter.mjs";
-import { fetchResult, sleep, pool, pyRegex, pyDumps, pyStr, htmlUnescape, redirectTarget, printRows, focusRegex, markSeen } from "./_shared.mjs";
+import { fetchResult, sleep, pool, pyRegex, pyDumps, pyStr, htmlUnescape, redirectResult, printRows, focusRegex, markSeen } from "./_shared.mjs";
 
 const OUT = path.join(ROOT, "runs", TODAY);
 const ELIG = /[^.\n]*(based in|authori[sz]ed to work|eligible to work|residen|time ?zone|GMT|CET|UTC|countr|relocat|sponsor|visa|hybrid|office|remote|years)[^.\n]*/gi;
@@ -22,21 +22,43 @@ const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 // time is up, then the same request is asked again; it is never read as "no postings".
 const TRIES = 5, MAX_WAIT = 120;
 let resumeAt = 0;
+// A 429 sets one pause for every request in flight: freehire's budget is per client, not per URL.
+function limited(body) {
+  let d = null;
+  try { d = JSON.parse(body); } catch { /* no body: freehire's default */ }
+  const n = Number(isObj(d) ? d.retry_after_seconds : NaN);
+  resumeAt = Math.max(resumeAt, Date.now() + Math.min(Number.isFinite(n) && n >= 0 ? n : 10, MAX_WAIT) * 1000);
+}
+const waitTurn = () => (resumeAt > Date.now() ? sleep(resumeAt - Date.now()) : null);
+
 async function api(url) {
   for (let i = 0; i < TRIES; i++) {
-    if (resumeAt > Date.now()) await sleep(resumeAt - Date.now());
+    await waitTurn();
     const { status, body } = await fetchResult(url, 40);
     let d = null;
     try { d = JSON.parse(body); } catch { /* not JSON: a failure, not an empty result */ }
     if (status === 200 && isObj(d)) return d;
     if (status === 429) {
-      const n = Number(isObj(d) ? d.retry_after_seconds : NaN);
-      resumeAt = Math.max(resumeAt, Date.now() + Math.min(Number.isFinite(n) && n >= 0 ? n : 10, MAX_WAIT) * 1000);
+      limited(body);
     } else if (status === 404) {
       return null;
     } else {
       await sleep(1000 * (i + 1)); // a dropped connection or a 5xx: a short pause, then again
     }
+  }
+  return null;
+}
+
+// Where freehire's /go/ redirect points: the employer's link, "" when it is not a redirect,
+// or null when freehire would not say (rate limit or network) after every try.
+async function goTarget(url) {
+  for (let i = 0; i < TRIES; i++) {
+    await waitTurn();
+    const { status, location, body } = await redirectResult(url);
+    if (location) return location;
+    if (status === 429) limited(body);
+    else if (status === 0 || status >= 500) await sleep(1000 * (i + 1));
+    else return "";
   }
   return null;
 }
@@ -121,10 +143,12 @@ async function sweep() {
   // redirect (/api/v1/go/<slug>). Read where it points, once per slug (cached across runs),
   // so dedup and the run see the employer's posting instead of nothing.
   const cache = readCache();
+  let unread = 0;
   await pool(kept, 4, async ([s, j]) => {
     if (j.url || !j.apply_url || cache[s]) return;
-    const target = await redirectTarget(j.apply_url);
+    const target = await goTarget(j.apply_url);
     if (target) cache[s] = target;
+    else if (target === null) unread++;
   });
   writeCache(cache);
   const out = [];
@@ -147,6 +171,10 @@ async function sweep() {
   // not read a throttled sweep as a quiet market. Running the sweep again a minute later fills it.
   if (failed) console.log(`problem: ${failed} of ${jobs.length} freehire searches failed (rate limit or network); ` +
     "their postings are missing from this sweep. Run it again in a minute.");
+  // The row is kept on its freehire link, so it is not lost; but the tracker check cannot match it
+  // to an application made on the employer's link. The next sweep asks for that link again.
+  if (unread) console.log(`problem: ${unread} freehire apply link${unread === 1 ? "" : "s"} could not be read (rate limit or network); ` +
+    "those rows carry freehire.me/jobs/<slug>, so check them against the tracker on the employer's link before a form.");
   printRows(out, (o, i) => `${String(i).padStart(2)} | ${o.age}d | ${pyStr(o.company)} | ${o.title} | ${pyStr(o.location)} | ${[...o.url].slice(0, 80).join("")}`,
     { all: ALL, focus: focusRegex(CFG), file: `runs/${TODAY}/freehire.json` });
 }
