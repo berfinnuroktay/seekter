@@ -56,6 +56,10 @@ Seekter cannot create or edit alerts. It tells the user what to set up: one aler
 - **The Remote filter hides hybrid and on-site roles**, so a relocation geography needs a second alert without it.
 - **Small markets:** alert on the broadest single word of the discipline; local postings use local title conventions.
 - **Narrow beats broad** because of the six-card cap above. Prefer several narrow alerts to one broad one.
+- **Worldwide may not be available for an alert any more.** Measured 11 Dec 2026, by a candidate in Türkiye: the location field no longer offered "Worldwide", and a search URL carrying `geoId=92000000` (with and without `location=Worldwide`, with `f_WT=2`) opened with the location switched to the member's own country. Do not plan an alert set around Worldwide rows: use EMEA (or the widest region that holds the home country) for remote alerts, and keep Worldwide only as a read-mode row (no alert). Read mode is not affected by what the alert UI offers.
+- **LinkedIn caps a member at 20 job alerts** (measured 11 Dec 2026). With the six-card digest cap, spend the slots on narrow title x region rows and drop rows a wider alert already covers before adding near-duplicates.
+- **Alert URLs now use `/jobs/search-results/`**, and the saved alert shows its filters ("Filters: Remote", "Hybrid · On-site") in Manage job alerts. The filter is carried in an `f_SAL` parameter on those URLs, not `f_WT`; read the filter from the alert list, not from the parameter.
+- **Writing a whole sentence into the new search box makes the sentence the keyword.** An alert saved from a natural-language search ("Full-time iOS Engineer… open to remote roles in …") kept the full sentence as its keywords and matched almost nothing. Type one title per alert.
 - **Job preferences ("Open to work") titles are a closed taxonomy**, max 5. Pick the nearest standard title and note the substitution in the profile.
 
 ## Mode `read`: limits
@@ -102,7 +106,7 @@ window.SEARCH=async function(key,kw,geo,remote,tpr,start){
 - **Parentheses in a keyword silently return 0** unless escaped: `encodeURIComponent` leaves `(` and `)` alone and the query DSL is built from them. The `replace` calls above handle it.
 - **Relevance, never `sortBy:List(DD)`.** Date order on a loose multi-word query ranks by posting time across everything matching any word: measured 23 Sept, relevance 25/25 on-discipline, date order 1/25. Use `timePostedRange` for freshness.
 - **Don't filter on Easy Apply (`f_AL`).** It breaks keyword matching. Tell Easy Apply from `applyMethod` instead.
-- **geoIds:** `91000002` EEA · `92000000` Worldwide · `102105699` TR · `102890719` NL · `101282230` DE · `104738515` IE · `105646813` ES · `103350119` IT · `105072130` PL · `105015875` FR · `100364837` PT · `101165590` UK. EEA doesn't cover the UK or Switzerland. A new one can be read out of a search URL the user sends.
+- **geoIds:** `91000002` EEA · `91000007` EMEA · `92000000` Worldwide · `102105699` TR · `100138681` Ankara (TR) · `102890719` NL · `101282230` DE · `104738515` IE · `105646813` ES · `103350119` IT · `105072130` PL · `105015875` FR · `100364837` PT · `101165590` UK. EEA doesn't cover the UK or Switzerland. A new one can be read out of a search URL the user sends.
 - **Country geo + remote trap:** remote plus a single-country geo mostly returns global roles that accept that country, not local companies.
 - **A thin geo plus a short window returns padding, not matches.** Measured 6 Oct 2026: twelve rows on one mid-sized city and a country (`r259200`) returned 47 unique ids, nearly all the same remote/EMEA cards whatever the keyword. Widening to the country and `r604800` returned real keyword matches. Title-filter everything; on a small market use a week's window.
 - If the endpoint dies, stop and report. Finding a replacement means watching the network panel while paging through a search, which is a job for a session the user is watching, not a run.
