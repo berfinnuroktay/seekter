@@ -399,6 +399,10 @@ describe("tracker", () => {
     r = cli("settings", "--check");
     assert.equal(r.rc, 0, r.out);
     assert.match(r.out, /using defaults for/);
+    profile("settings.json", JSON.stringify({ title_focus: "ios(" }));
+    r = cli("settings", "--check");
+    assert.equal(r.rc, 1);
+    assert.match(r.out, /title_focus is not a valid pattern/);
   });
 
   test("an old file beside a new one is reported, not lost", () => {
@@ -857,6 +861,31 @@ describe("employer sweep", () => {
     assert.match(r.out, /Senior Product Designer/);
     assert.doesNotMatch(r.out, /Interior/);
     assert.doesNotMatch(r.out, /Growth/);
+  });
+
+  test("only title_focus rows are printed, every row is in the file, --all prints them all", () => {
+    // Measured 14 Dec 2026: one run's watchlist sweep printed 905 rows, and every printed line
+    // is read again on each later step of a run. The file keeps everything and the indexes.
+    const run = (extra, args = []) => {
+      fs.writeFileSync(path.join(tmp, "profile", "settings.json"), JSON.stringify({ title_keep: "designer", title_drop: "interior",
+        employers: [{ name: "Acme", ats: "greenhouse", slug: "acme" }], ...extra }));
+      return runIn(tmp, "employer_sweep.mjs", args, { env: http.env });
+    };
+    let r = run({ title_focus: "growth" });
+    assert.equal(r.rc, 0, r.err);
+    assert.match(r.out, /1 boards, 4 postings → 2 candidates/);
+    assert.match(r.out, /^ 1 \| Acme \| Product Designer, Growth/m);
+    assert.doesNotMatch(r.out, /Senior Product Designer/);
+    assert.match(r.out, /1 more not printed \(outside title_focus\); all 2 are in runs\/.*employers\.json, --all prints them/);
+    const file = JSON.parse(fs.readFileSync(path.join(tmp, "runs", TODAY, "employers.json"), "utf8"));
+    assert.deepEqual(file.map((o) => o.title), ["Senior Product Designer", "Product Designer, Growth"]);
+    r = run({ title_focus: "growth" }, ["--all"]);
+    assert.match(r.out, /Senior Product Designer/);
+    assert.doesNotMatch(r.out, /not printed/);
+    // Without a focus the first rows are printed, as many as the cap allows (here all of them).
+    r = run({});
+    assert.match(r.out, /Senior Product Designer/);
+    assert.match(r.out, /Growth/);
   });
 
   test("a wrong slug is reported, not guessed", () => {

@@ -16,6 +16,8 @@
   ],
   "title_keep": "",
   "title_drop": "junior|intern|graduate|werkstudent|praktik|apprentice|head of|director|vp of|chief",
+  "_title_focus": "Optional. The titles the sweeps print, out of everything title_keep lets through. Every row still goes to the sweep's JSON file in runs/; only the printed list is shorter, because each printed line is read again on every step of a run. Leave it empty and the sweeps print their first 40 rows. Use the narrowest family the candidate applies to without asking, e.g. '\\bux\\b|product design' for a product designer whose title_keep also admits researchers and UX writers. `--all` on either sweep prints everything.",
+  "title_focus": "",
   "freehire": {
     "_categories": "freehire's own taxonomy. A discipline is usually spread over several, so query each one. Run `curl -A seekter 'https://freehire.me/api/v1/jobs/facets?q=<target title>'` to see the categories and counts for this candidate's field.",
     "queries": [],

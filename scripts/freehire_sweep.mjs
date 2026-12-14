@@ -3,16 +3,16 @@
 // drop closed / sensitive / wrong-language / stale / off-title / already-tracked postings,
 // and print the candidates. Node 20+, no packages.
 //
-//   node scripts/freehire_sweep.mjs              # sweep, write runs/<today>/freehire.json
+//   node scripts/freehire_sweep.mjs              # sweep, write runs/<today>/freehire.json (--all prints every row)
 //   node scripts/freehire_sweep.mjs --detail N   # grep eligibility lines for candidate N (or all)
 import fs from "node:fs";
 import path from "node:path";
 import { ROOT, TODAY, settings, SettingsError, allApps, jobKey, die, runMain, parseArgs } from "./seekter.mjs";
-import { getJson, pool, pyRegex, pyDumps, pyStr, htmlUnescape, redirectTarget } from "./_shared.mjs";
+import { getJson, pool, pyRegex, pyDumps, pyStr, htmlUnescape, redirectTarget, printRows, focusRegex } from "./_shared.mjs";
 
 const OUT = path.join(ROOT, "runs", TODAY);
 const ELIG = /[^.\n]*(based in|authori[sz]ed to work|eligible to work|residen|time ?zone|GMT|CET|UTC|countr|relocat|sponsor|visa|hybrid|office|remote|years)[^.\n]*/gi;
-let CFG, FH;
+let CFG, FH, ALL = false;
 
 const curl = (url) => getJson(url, 40, {});
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -116,7 +116,8 @@ async function sweep() {
   fs.mkdirSync(OUT, { recursive: true });
   fs.writeFileSync(path.join(OUT, "freehire.json"), JSON.stringify(out, null, 1), "utf8");
   console.log(pyDumps(stats), `→ ${out.length} candidates  (runs/${TODAY}/freehire.json)`);
-  out.forEach((o, i) => console.log(`${String(i).padStart(2)} | ${o.age}d | ${pyStr(o.company)} | ${o.title} | ${pyStr(o.location)} | ${[...o.url].slice(0, 80).join("")}`));
+  printRows(out, (o, i) => `${String(i).padStart(2)} | ${o.age}d | ${pyStr(o.company)} | ${o.title} | ${pyStr(o.location)} | ${[...o.url].slice(0, 80).join("")}`,
+    { all: ALL, focus: focusRegex(CFG), file: `runs/${TODAY}/freehire.json` });
 }
 
 async function detail(which) {
@@ -138,8 +139,9 @@ async function detail(which) {
 }
 
 async function main() {
-  const a = parseArgs(process.argv.slice(2), { usage: "node scripts/freehire_sweep.mjs [--detail N]",
-    options: { detail: { default: null } } });
+  const a = parseArgs(process.argv.slice(2), { usage: "node scripts/freehire_sweep.mjs [--detail N] [--all]",
+    options: { detail: { default: null }, all: { flag: true } } });
+  ALL = a.all;
   try { CFG = settings(); } catch (e) {
     if (e instanceof SettingsError) die(`problem: profile/settings.json is not valid: ${e.message}`);
     throw e;
