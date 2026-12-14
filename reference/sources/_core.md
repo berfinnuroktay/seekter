@@ -6,7 +6,7 @@ Where a measurement needed a concrete query to be verifiable, the number is kept
 
 ## How this folder is read
 
-One file per source. **Read this file plus `your-links.md`, `freehire.md` and `linkedin.md` on every run**, because those are steps 0-2 and they are not optional. `linkedin.md` also holds the LinkedIn rule: Easy Apply and any action never, reading only when the user has opted in, and within limits. Read a board's file only when that board is in play for the run, which `profile/settings.json` decides. A source with no file here has never been measured; add one rather than growing another.
+One file per source. **Read this file plus `your-links.md`, `freehire.md` and `linkedin.md` on every run**, because those are steps 0-2 and they are not optional. `linkedin.md` also holds the LinkedIn rule: Easy Apply and any action never, reading only when the user has opted in, and within limits. Read `linkedin-read.md` (the limits, stop signals and methods of `read` mode) only when `linkedin.mode` is `read`. Read a board's file only when that board is in play for the run, which `profile/settings.json` decides. A source with no file here has never been measured; add one rather than growing another.
 
 **When a new source is measured, it gets its own file, a row in the table below and an entry in `platforms.json`** (the machine-readable list `/seekter-init` shows, through `scripts/catalog.mjs platforms`; keep its `where`, `account` and `note` in step with the source's file). When a lesson is *not* about one source's own mechanics, it belongs in this file, not in a source file, or it will never be read again.
 
@@ -14,7 +14,7 @@ One file per source. **Read this file plus `your-links.md`, `freehire.md` and `l
 |---|---|---|
 | Links the user brings (chat, `profile/links.txt`) | `your-links.md` | every run, step 0 |
 | freehire.me API | `freehire.md` | every run, step 1 |
-| LinkedIn: alert emails; searches and notifications only in `read` mode | `linkedin.md` | every run, step 2 |
+| LinkedIn: alert emails; searches and notifications only in `read` mode | `linkedin.md` · `linkedin-read.md` | every run, step 2; `linkedin-read.md` only in `read` mode |
 | Jobicy API | `jobicy.md` | with step 1, one curl per tag |
 | jobs.intodesignsystems.com | `intodesignsystems.md` | step 5, at the profile's cadence |
 | designsystems.jobs | `designsystems-jobs.md` | step 5 |

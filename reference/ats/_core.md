@@ -56,7 +56,7 @@ Section = vendor name; BambooHR, Revolut and account walls → Hand off; Viterbi
 |---|---|
 | `job-boards.greenhouse.io/<co>/jobs/<id>`, `job-boards.eu.greenhouse.io/...`, `grnh.se/...`, `.../embed/job_app?for=<co>&token=<id>`, iframe with `greenhouse` in `src` | Greenhouse |
 | `jobs.ashbyhq.com/<co>/<uuid>` (or company domain with Ashby form) | Ashby |
-| any `linkedin.com` job URL | Not a form. In `read` mode read its details for the employer's apply URL; in `email` mode resolve it off LinkedIn (`reference/sources/linkedin.md`). Easy Apply → the user's list |
+| any `linkedin.com` job URL | Not a form. In `read` mode read its details for the employer's apply URL (`reference/sources/linkedin-read.md`); in `email` mode resolve it off LinkedIn (`reference/sources/linkedin.md`). Easy Apply → the user's list |
 | `*.myworkdayjobs.com` | Workday |
 | `jobs.lever.co/<co>/<id>`, `jobs.eu.lever.co/...` | Lever |
 | company careers domain with `/c/new`, `/applications/new`, `/applied` | Teamtailor |
