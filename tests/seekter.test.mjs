@@ -1362,6 +1362,27 @@ describe("posting read", () => {
     assert.equal(analyze("You can be based in Turkey or Spain.", opts).verdict, "CLEAR");
   });
 
+  test("a header country list is only a check when the body opens a wider region", () => {
+    // Measured 14 Dec 2026 (ElevenLabs): the Ashby header listed five countries, the body said Europe.
+    const body = "Location\nThis role is remote-first, so it can be executed from anywhere in Europe and the US East Coast, with the ability to operate in GMT-5 to GMT+1 timezones required.";
+    const a = analyze(body, { ...opts, locations: ["Remote", "Croatia", "Hungary", "Switzerland", "Poland", "United Kingdom"], remote: true });
+    assert.equal(a.verdict, "CHECK");
+    assert.equal(a.findings.find((f) => f.kind === "country-list").level, "check");
+    assert.ok(a.findings.some((f) => f.kind === "region-scope" && /anywhere in Europe/.test(f.quote)));
+    // A body that only repeats the countries keeps the list a closer.
+    const b = analyze("You can work from Croatia, Hungary or Poland.", { ...opts, locations: ["Croatia", "Hungary", "Poland"], remote: true });
+    assert.equal(b.verdict, "CLOSER");
+  });
+
+  test("a province or state list and 'open to candidates inside X' ask for a read", () => {
+    // Measured 14 Dec 2026: Instacart's line came back CLEAR, Housecall Pro's was found only by an unrelated sentence.
+    const i = analyze("Currently, we are only hiring in the following provinces: Ontario, Alberta, British Columbia, and Nova Scotia.", opts);
+    assert.equal(i.verdict, "CHECK");
+    assert.equal(i.findings[0].kind, "country-scope");
+    assert.equal(analyze("This role is open to candidates inside Poland.", opts).findings[0].kind, "country-scope");
+    assert.equal(analyze("We are hiring in the following countries: Spain, Türkiye and Poland.", opts).verdict, "CLEAR");
+  });
+
   describe("cli", () => {
     let tmp, http;
     beforeEach(() => {
