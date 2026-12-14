@@ -382,6 +382,27 @@ describe("tracker", () => {
     assert.equal(cfg.same_company_days, 30);
   });
 
+  test("settings --brief prints every setting but the watchlist, which it counts and checks", () => {
+    // A run reads its settings at the start; the 170-row watchlist is the sweeps' to read.
+    withTemplate();
+    fs.mkdirSync(path.join(tmp, "scripts", "providers"));
+    fs.writeFileSync(path.join(tmp, "scripts", "providers", "greenhouse.mjs"), "export default async () => [];\n");
+    profile("settings.json", JSON.stringify({ title_keep: "designer", linkedin: { mode: "read" }, employers: [
+      { name: "Acme", ats: "greenhouse", slug: "acme" }, { name: "Beta", ats: "greenhouse", slug: "beta" },
+      { name: "Acme again", ats: "greenhouse", slug: "acme" }, { name: "Odd", ats: "taleo", slug: "odd" }, { name: "Half" }] }));
+    const r = cli("settings", "--brief");
+    assert.equal(r.rc, 0, r.err);
+    assert.match(r.out, /^title_keep: "designer"$/m);
+    assert.match(r.out, /^linkedin: \{"mode":"read",/m);
+    assert.match(r.out, /^same_company_days: \d+$/m); // template defaults are included
+    assert.doesNotMatch(r.out, /"slug"|_comment|_employers/);
+    assert.match(r.out, /^employers: 5 rows \(greenhouse 3, taleo 1\)/m);
+    assert.match(r.out, /employers problem: employers\[2\] \(Acme again\): greenhouse:acme is listed twice/);
+    assert.match(r.out, /employers problem: employers\[3\] \(Odd\): no reader for ats "taleo"/);
+    assert.match(r.out, /employers problem: employers\[4\] \(Half\) needs name, ats and slug/);
+    assert.doesNotMatch(r.out, /Beta/);
+  });
+
   test("settings --check stops only on values with no default", () => {
     withTemplate();
     let r = cli("settings", "--check");

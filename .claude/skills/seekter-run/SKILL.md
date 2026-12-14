@@ -12,7 +12,7 @@ A template engine. **Everything personal lives in `profile/`**; this file holds 
 | File | What it holds | When to read |
 |---|---|---|
 | `profile/profile.md` | Identity, email, standard answers, salary bands, targets, location rules, blacklist, fact bank, voice | **Always, in full, first** |
-| `profile/settings.json` | Every switch and number: queries, regions, LinkedIn mode, limits and search/alert rows, title filters, boards, the same-company window. A key left out runs on the default in `templates/settings.json` | Always |
+| `profile/settings.json`, through `node scripts/seekter.mjs settings --brief` | Every switch and number: queries, regions, LinkedIn mode, limits and search/alert rows, title filters, boards, the same-company window, with the defaults from `templates/settings.json` filled in. The `employers` watchlist is printed as a count by system plus any row a sweep cannot use; the sweeps read the full list themselves, so don't read the file whole | Always |
 | `profile/links.txt` | Links the user collected for this run (may not exist) | Always |
 | `reference/sources/_core.md` | Index of the source files, plus the rules that belong to no single source | **Always, before Step 1** |
 | `reference/sources/your-links.md` · `freehire.md` · `linkedin.md` | Steps 0-2: the sources that run every time. `linkedin.md` also holds the LinkedIn rule and the alert-mail method | Always, before Step 0 |
