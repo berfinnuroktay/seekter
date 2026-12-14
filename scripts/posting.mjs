@@ -11,7 +11,8 @@
 //   CLOSER   an explicit sentence ends it: posting in another language, a required language
 //            outside the profile's, no sponsorship, a clearance, a remote country list without
 //            the home country. The quote is the skip reason.
-//   CHECK    sentences about residence, right to work or time zones that need reading.
+//   CHECK    sentences about residence, right to work or time zones that need reading, and a
+//            header country list the body widens ("anywhere in Europe").
 //   CLEAR    no restricting sentence at all, which is a tier-B apply, not a skip. The location
 //            in brackets still decides an office role (a single city in a region the profile
 //            does not relocate to is the profile's call, not a sentence this script can quote).
@@ -134,10 +135,20 @@ export function analyze(text, { languages = ["en"], home = "", locations = [], r
   const residence = /\b(based in|located in|reside(nt)? in|must live|live in|living in|right to (live and )?work in|authori[sz]ed to work|eligible to work|work permit|anywhere in the (U\.?S\.?|United States|UK|EU|US)\b|within the (EU|EEA|UK|US))/i;
   const zone = /\b(time ?zones?|CET|CEST|GMT|UTC|EST|PST|overlap)\b/;
   const others = allCountries().filter((n) => !homeNames.includes(n));
-  const onlyIn = new RegExp(`\\b(within|only (in|from)|from|based in|located in|resident in|reside in|living in)\\s+(the\\s+)?(${others.map(escape).join("|")})\\b`, "i");
+  const onlyIn = new RegExp(`\\b(within|inside|only (in|from)|from|based in|located in|resident in|reside in|living in)\\s+(the\\s+)?(${others.map(escape).join("|")})\\b`, "i");
+  // A hiring list of provinces, states or regions names no country, so onlyIn misses it.
+  // Measured 14 Dec 2026 (Instacart): "only hiring in the following provinces: Ontario, ..." read CLEAR.
+  const scopeList = /\b(only|currently)\b[^.]{0,40}\bhiring in\b|\bhiring in the following\b|\bopen (only )?to candidates (inside|in|from|based in|located in)\b/i;
+  // A sentence that opens a wider region than any header list: the posting's own line binds.
+  // Measured 14 Dec 2026 (ElevenLabs): five countries in the Ashby header, "anywhere in Europe" in the body.
+  const wideRegion = /\b(worldwide|globally|EMEA|Europe|European|Middle East|MENA|any country|anywhere in the world|anywhere(?! in\b))\b/i;
+  const remoteContext = /\b(remote|work(ing)? from|executed from|based|location|hire|hiring)\b/i;
   const noMove = /\b(do not|don't|cannot|can't|unable to)\b[^.]{0,20}\boffer\b[^.]{0,20}\b(relocation|remote)|\bno relocation\b|relocation (is )?not (offered|available|possible)/i;
+  let wide = false;
 
   for (const s of sentences(text)) {
+    if (wideRegion.test(s) && remoteContext.test(s)) { wide = true; add("region-scope", "check", s); }
+    if (scopeList.test(s) && !(homeRe && homeRe.test(s))) add("country-scope", "check", s);
     if (needRe.test(s)) add("language-required", optional.test(s) ? "check" : "closer", s);
     if (sponsor.test(s)) add("sponsorship", "closer", s);
     if (clearance.test(s)) add("clearance", "closer", s);
@@ -156,9 +167,10 @@ export function analyze(text, { languages = ["en"], home = "", locations = [], r
 
   // A list of three or more places with the home country missing is the country-list trap: the
   // single most common closer for a remote role. Fewer places are an office location, which
-  // the relocation track decides, not this.
+  // the relocation track decides, not this. A body sentence opening a wider region turns the
+  // list into a read: the header is often the employer's entity list, not the rule.
   if (homeRe && locations.length >= 3 && !locations.some((l) => homeRe.test(l)) && !locations.some((l) => /anywhere|worldwide|global/i.test(l)))
-    add("country-list", remote ? "closer" : "check", `locations: ${locations.join(", ")}`);
+    add("country-list", remote && !wide ? "closer" : "check", `locations: ${locations.join(", ")}`);
   else if (homeRe && locations.some((l) => homeRe.test(l))) add("home-listed", "note", `locations: ${locations.join(", ")}`);
 
   const verdict = findings.some((f) => f.level === "closer") ? "CLOSER" : findings.some((f) => f.level === "check") ? "CHECK" : "CLEAR";
