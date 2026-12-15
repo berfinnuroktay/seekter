@@ -36,6 +36,7 @@ The user's own job alerts, delivered **by email**, arrive in the inbox without a
 
    The slug is usually the company name lower-cased, with or without hyphens; try two or three spellings before giving up.
 4. **Found** → an ordinary candidate from here: dedup again on the apply URL, filter (`/seekter-run` §2), fill. Put the LinkedIn id in `--notes` so a later alert for the same job dedups.
+4b. **A job board can post on LinkedIn under its own name.** "Mobile Career" cards are reposts by the mobile.career board (`mobile-career.md`), not an employer: resolve the employer there before dedup, and never record the board as the company.
 5. **Not found, or Easy Apply** → the report's **"On LinkedIn, yours to send"** list with the LinkedIn URL, and `pending` in the tracker.
 
 **A digest mail is a sample, not the list.** Measured 4 Oct: a mail headed "30+ new jobs match your preferences" carried 6 job cards and a "See all jobs" link. The other 24 are only on LinkedIn. Narrow alerts that match a handful of postings a day lose almost nothing to this cap; broad ones lose most of their matches. In `email` mode that is the main lever, and it is the user's to pull (next section).

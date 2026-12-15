@@ -23,4 +23,5 @@
 - `jobgether.com/remote-jobs`: 18–30+ days old, and an aggregator.
 - `arbeitnow.com/api`: ignores the search term. "product designer", "postdoc" and "zzzz" all return the same 20 records.
 - `adzuna.co.uk`: CAPTCHA wall, treat as closed.
+- **Mobile (iOS / Android) niche boards, measured 15 Dec 2026:** `iosdevjobs.com` (iOS Dev Weekly's board) shows "iOS Dev Jobs is no longer active"; `androidjobs.io`, `reactnativejobs.com` 404; `kotlinjobs.io`, `swiftjobs.dev`, `mobiledevjobs.com` do not resolve. The "iOS (Swift) Jobs" Telegram channel (`t.me/s/iOSSwiftArticles`, readable as a web preview) only links to Patreon posts, which are a paid tier and return 403 to a fetch. `remoterocketship.com/jobs/swift` returns 403 and is an aggregator. `justjoin.it` (mobile category, about 340 offers) is a Polish board whose remote offers mostly assume residence or a B2B contract in Poland. The one that works is `mobile.career` (`mobile-career.md`).
 - `app.greenhouse.io/embed/job_app` is blocked by robots.txt in WebFetch; convert to `job-boards.greenhouse.io/<company>/jobs/<id>`.
