@@ -1343,6 +1343,15 @@ describe("posting read", () => {
     assert.equal(analyze("Tech stack\nen\nC1\nFigma\nadvanced", opts).verdict, "CLEAR");
   });
 
+  test("a language is a capitalised name: 'native-feel polish' is not Polish", () => {
+    // Measured 15 Dec 2026 (SimpleStudy): "native" and the verb "polish" in one line read as a native-Polish requirement.
+    assert.equal(analyze("- Drive native-feel polish: smooth animations, responsive interactions, platform-specific conventions (iOS/Android)", opts).verdict, "CLEAR");
+    assert.equal(analyze("You will polish the UI and speak up in critique.", opts).verdict, "CLEAR");
+    assert.equal(analyze("Native Polish speaker.", opts).verdict, "CLOSER");
+    assert.equal(analyze("Fluent Polish is required.", opts).verdict, "CLOSER");
+    assert.equal(analyze("FLUENT POLISH REQUIRED", opts).verdict, "CLOSER");
+  });
+
   test("sponsorship, clearance and a remote country list without the home country are closers, with the quote", () => {
     const s = analyze("Great benefits.\nThe employer will not sponsor applicants for work visas.", opts);
     assert.equal(s.verdict, "CLOSER");

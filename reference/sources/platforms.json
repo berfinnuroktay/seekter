@@ -12,5 +12,6 @@
  {"name": "Djinni", "key": "djinni", "file": "djinni.md", "where": ["UA", "PL", "RO", "MD", "GE", "AM", "TR", "KZ"], "disciplines": "all", "account": true, "cadence": "weekly", "note": "Eastern Europe tech board; applying needs a published profile, many posts require Ukrainian"},
  {"name": "Dice", "key": "dice", "file": "dice.md", "where": ["US"], "relocation": true, "disciplines": ["engineering", "design"], "account": true, "cadence": "fortnightly", "note": "US tech board, mostly staffing contracts; needs a Dice profile"},
  {"name": "jobs.intodesignsystems.com", "key": "intodesignsystems", "file": "intodesignsystems.md", "where": "global", "disciplines": ["design"], "account": false, "cadence": "daily", "note": "Niche board for design-systems roles"},
- {"name": "designsystems.jobs", "key": "designsystems-jobs", "file": "designsystems-jobs.md", "where": "global", "disciplines": ["design"], "account": false, "cadence": "2-3x/week", "note": "Niche design-systems board, US-heavy"}
+ {"name": "designsystems.jobs", "key": "designsystems-jobs", "file": "designsystems-jobs.md", "where": "global", "disciplines": ["design"], "account": false, "cadence": "2-3x/week", "note": "Niche design-systems board, US-heavy"},
+ {"name": "Mobile.Career", "key": "mobile-career", "file": "mobile-career.md", "where": "global", "disciplines": ["engineering"], "account": false, "cadence": "every 2 days", "note": "Mobile-only board (iOS, Android, Flutter, React Native); readable without a browser; reposts its jobs on LinkedIn as \"Mobile Career\""}
 ]
