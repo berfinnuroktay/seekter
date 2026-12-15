@@ -128,7 +128,10 @@ export function analyze(text, { languages = ["en"], home = "", locations = [], r
 
   const foreign = LANGUAGE_CODES.filter((c) => !languages.includes(c)).map(languageName);
   const nameRe = `(${foreign.map(escape).join("|")})`;
-  const needRe = new RegExp(`(fluen\\w*|native|proficien\\w*|command of|business[- ]level|\\bC1\\b|\\bC2\\b|\\bB2\\b|speak\\w*|written and spoken)[^.]{0,60}\\b${nameRe}\\b|\\b${nameRe}\\b[^.]{0,40}(required|is a must|mandatory|essential|fluen\\w*|native|\\bC1\\b|\\bC2\\b|\\bB2\\b)`, "i");
+  const needRe = new RegExp(`(fluen\\w*|native|proficien\\w*|command of|business[- ]level|\\bC1\\b|\\bC2\\b|\\bB2\\b|speak\\w*|written and spoken)[^.]{0,60}\\b${nameRe}\\b|\\b${nameRe}\\b[^.]{0,40}(required|is a must|mandatory|essential|fluen\\w*|native|\\bC1\\b|\\bC2\\b|\\bB2\\b)`, "gi");
+  // A language is a name and is written with a capital: "native-feel polish" is a verb, not Polish.
+  // Measured 15 Dec 2026 (SimpleStudy): the case-blind match closed an English iOS posting.
+  const needsLanguage = (s) => [...s.matchAll(needRe)].some((m) => /^\p{Lu}/u.test(m[2] || m[3] || ""));
   const optional = /\b(plus|nice to have|bonus|advantage|preferred|desirable|beneficial|not required)\b/i;
   const sponsor = /\b(not|unable to|cannot|can't|do not|does not|don't|will not|won't)\b[^.]{0,30}\bsponsor|\bno (visa )?sponsorship|sponsorship is not (available|offered|possible)/i;
   const clearance = /security clearance|\bSC clearance|\bITAR\b|export control|U\.S\. person|active clearance|\bTS\/SCI\b/i;
@@ -149,7 +152,7 @@ export function analyze(text, { languages = ["en"], home = "", locations = [], r
   for (const s of sentences(text)) {
     if (wideRegion.test(s) && remoteContext.test(s)) { wide = true; add("region-scope", "check", s); }
     if (scopeList.test(s) && !(homeRe && homeRe.test(s))) add("country-scope", "check", s);
-    if (needRe.test(s)) add("language-required", optional.test(s) ? "check" : "closer", s);
+    if (needsLanguage(s)) add("language-required", optional.test(s) ? "check" : "closer", s);
     if (sponsor.test(s)) add("sponsorship", "closer", s);
     if (clearance.test(s)) add("clearance", "closer", s);
     if (residence.test(s)) add(homeRe && homeRe.test(s) ? "home-listed" : "residence", homeRe && homeRe.test(s) ? "note" : "check", s);
